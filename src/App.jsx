@@ -1,13 +1,7 @@
 import { useState, useEffect } from 'react'
 import { generateTimelines } from './api'
+import { PROVIDERS, getProvider, detectProvider } from './providers'
 import './App.css'
-
-// Auto-detect API keys from environment variables (set at build time by Vite).
-// WARNING: VITE_* variables are baked into the JS bundle at build time and are
-// publicly readable by anyone who inspects your deployed site. Only use these
-// for local development. Never set them when deploying to a public host.
-const ENV_ANTHROPIC_KEY = import.meta.env.VITE_ANTHROPIC_API_KEY || ''
-const ENV_OPENAI_KEY = import.meta.env.VITE_OPENAI_API_KEY || ''
 
 const LOADING_MESSAGES = [
   'Scanning parallel branches...',
@@ -70,9 +64,14 @@ function saveSettings(settings) {
 
 function App() {
   const [entry, setEntry] = useState('')
-  const [provider, setProvider] = useState(() => loadSettings().provider || (ENV_OPENAI_KEY && !ENV_ANTHROPIC_KEY ? 'openai' : 'anthropic'))
-  const [apiKey, setApiKey] = useState(() => loadSettings().apiKey || ENV_ANTHROPIC_KEY || ENV_OPENAI_KEY || '')
-  const [model, setModel] = useState(() => loadSettings().model || '')
+  const [provider, setProvider] = useState(() => Object.hasOwn(PROVIDERS, loadSettings().provider) ? loadSettings().provider : 'anthropic')
+  const [apiKeys, setApiKeys] = useState(() => {
+    const saved = loadSettings()
+    return saved.apiKeys || { [saved.provider || 'anthropic']: saved.apiKey || '' }
+  })
+  const apiKey = apiKeys[provider] || ''
+  const [usedModel, setUsedModel] = useState('')
+  const [modelOverrides, setModelOverrides] = useState(() => loadSettings().modelOverrides || {})
   const [loading, setLoading] = useState(false)
   const [loadingMsg, setLoadingMsg] = useState(0)
   const [error, setError] = useState(null)
@@ -87,8 +86,8 @@ function App() {
 
   // Persist settings
   useEffect(() => {
-    saveSettings({ provider, apiKey, model })
-  }, [provider, apiKey, model])
+    saveSettings({ provider, apiKeys, modelOverrides })
+  }, [provider, apiKeys, modelOverrides])
 
   // Cycle loading messages
   useEffect(() => {
@@ -99,23 +98,25 @@ function App() {
     return () => clearInterval(interval)
   }, [loading])
 
-  const modelOptions = provider === 'anthropic'
-    ? [
-        { value: 'claude-sonnet-4-20250514', label: 'Claude Sonnet 4' },
-        { value: 'claude-opus-4-20250514', label: 'Claude Opus 4' },
-        { value: 'claude-haiku-4-20250514', label: 'Claude Haiku 4' },
-      ]
-    : [
-        { value: 'gpt-4o', label: 'GPT-4o' },
-        { value: 'gpt-4o-mini', label: 'GPT-4o Mini' },
-        { value: 'gpt-4-turbo', label: 'GPT-4 Turbo' },
-      ]
+  const providerConfig = getProvider(provider)
+  const modelOverride = modelOverrides[provider] || ''
 
-  const defaultModel = modelOptions[0].value
+  function setModelOverride(value) {
+    setUsedModel('')
+    setModelOverrides(current => ({ ...current, [provider]: value }))
+  }
+
+  function updateApiKey(value) {
+    const selected = detectProvider(value) || provider
+    setApiKeys(current => ({ ...current, [selected]: value }))
+    setProvider(selected)
+    setUsedModel('')
+  }
 
   async function handleActivate() {
     if (!entry.trim() || !apiKey.trim()) return
 
+    setUsedModel('')
     setLoading(true)
     setError(null)
     setTimelines(null)
@@ -137,7 +138,8 @@ function App() {
       const result = await generateTimelines(entry.trim(), {
         provider,
         apiKey,
-        model: model || defaultModel,
+        model: modelOverride.trim(),
+        onModel: setUsedModel,
         distortion: resolvedDistortion,
         constraint: resolvedConstraint,
         outcomeStyle: resolvedOutcome,
@@ -194,16 +196,9 @@ function App() {
       <div className="settings-bar">
         <div className="setting-group">
           <label>Provider</label>
-          <select value={provider} onChange={e => { setProvider(e.target.value); setModel(''); }}>
-            <option value="anthropic">Anthropic</option>
-            <option value="openai">OpenAI</option>
-          </select>
-        </div>
-        <div className="setting-group">
-          <label>Model</label>
-          <select value={model || defaultModel} onChange={e => setModel(e.target.value)}>
-            {modelOptions.map(m => (
-              <option key={m.value} value={m.value}>{m.label}</option>
+          <select aria-label="Provider" disabled={loading} value={provider} onChange={e => { setProvider(e.target.value); setUsedModel('') }}>
+            {Object.entries(PROVIDERS).map(([value, config]) => (
+              <option key={value} value={value}>{config.label}</option>
             ))}
           </select>
         </div>
@@ -212,10 +207,32 @@ function App() {
           <input
             type="password"
             value={apiKey}
-            onChange={e => setApiKey(e.target.value)}
-            placeholder={provider === 'anthropic' ? 'sk-ant-...' : 'sk-...'}
+            disabled={loading}
+            aria-label="API Key"
+            onChange={e => updateApiKey(e.target.value)}
+            placeholder={providerConfig.keyPlaceholder}
           />
         </div>
+        <span className="setting-hint" role="status">{usedModel ? `Model: ${usedModel}` : modelOverride.trim() ? `Custom: ${modelOverride.trim()}` : 'Model: Automatic'}</span>
+        <details className="advanced-settings">
+          <summary>Advanced</summary>
+          <div className="setting-group model-override-group">
+            <label htmlFor="model-override">Custom model override</label>
+            <input
+              id="model-override"
+              type="text"
+              value={modelOverride}
+              onChange={e => setModelOverride(e.target.value)}
+              placeholder="Automatic (live model list)"
+              disabled={loading}
+              autoComplete="off"
+              spellCheck="false"
+            />
+            <span className="setting-hint">
+              Leave blank to choose automatically from the models available to your key.
+            </span>
+          </div>
+        </details>
       </div>
 
       {/* Prism Options */}

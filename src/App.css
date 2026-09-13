@@ -48,7 +48,8 @@
 }
 
 .settings-bar select,
-.settings-bar input[type="password"] {
+.settings-bar input[type="password"],
+.settings-bar input[type="text"] {
   background: var(--bg-input);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -61,7 +62,8 @@
 }
 
 .settings-bar select:focus,
-.settings-bar input[type="password"]:focus {
+.settings-bar input[type="password"]:focus,
+.settings-bar input[type="text"]:focus {
   border-color: var(--border-focus);
 }
 
@@ -82,6 +84,41 @@
 
 .setting-group.key-group {
   flex: 1;
+}
+
+.advanced-settings {
+  position: relative;
+  align-self: flex-end;
+  font-family: var(--mono);
+}
+
+.advanced-settings summary {
+  padding: 8px 4px;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.advanced-settings[open] {
+  flex-basis: 100%;
+}
+
+.model-override-group {
+  padding-top: 8px;
+}
+
+.model-override-group input {
+  width: 100%;
+}
+
+.setting-hint {
+  color: var(--text-dim);
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.5;
 }
 
 /* Prism Options */

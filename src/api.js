@@ -1,3 +1,5 @@
+import { getProvider, rankModels } from './providers.js'
+
 const BASE_PROMPT = `You are a Prism device from a universe where the Many-Worlds Interpretation is observable. You receive a diary entry from ONE reality. Your job is to show 5 COMPLETELY DIFFERENT realities happening simultaneously — not variations of the same event, but entirely unrelated lives.
 
 CRITICAL RULES:
@@ -58,71 +60,81 @@ function buildSystemPrompt({ distortion, constraint, outcomeStyle }) {
   return prompt;
 }
 
-export async function generateTimelines(entry, { provider, apiKey, model, distortion, constraint, outcomeStyle }) {
+async function providerRequest(provider, apiKey, action, body, after) {
+  const response = await fetch('/api/provider', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ provider, apiKey: apiKey.trim(), action, body, after }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(data.error?.message || `${getProvider(provider).label} API error: ${response.status}`);
+    error.status = response.status;
+    error.code = data.error?.code || data.error?.type;
+    throw error;
+  }
+  return data;
+}
+
+async function availableModels(provider, apiKey) {
+  const models = [];
+  let after;
+  const cursors = new Set();
+  do {
+    const page = await providerRequest(provider, apiKey, 'models', undefined, after);
+    if (!Array.isArray(page.data)) throw new Error('The provider returned an invalid model list. Try an exact model ID in Advanced.');
+    models.push(...page.data);
+    after = page.has_more ? page.last_id : undefined;
+    if (page.has_more && (!after || cursors.has(after))) throw new Error('Could not finish loading models. Try an exact model ID in Advanced.');
+    cursors.add(after);
+  } while (after);
+  const ranked = rankModels(provider, models);
+  if (!ranked.length) throw new Error('No suitable text model was found for this key. Enter an exact model ID in Advanced.');
+  return ranked;
+}
+
+function unavailableModel(error) {
+  return error.code === 'model_not_found' || error.code === 'not_found_error' ||
+    ([400, 403, 404].includes(error.status) && /model.*(not found|does not exist|not available|unavailable|retired|deprecated|not supported|access)|not.*(chat|responses).*model/i.test(error.message));
+}
+
+export async function generateTimelines(entry, { provider, apiKey, model, distortion, constraint, outcomeStyle, onModel }) {
+  getProvider(provider);
   const systemPrompt = buildSystemPrompt({ distortion, constraint, outcomeStyle });
+  const override = model?.trim();
+  const candidates = override ? [override] : await availableModels(provider, apiKey);
+  // Retry only a rejected model, never a quota, authentication or network error.
+  for (let i = 0; i < candidates.length; i++) {
+    const selected = candidates[i];
+    onModel?.(selected);
+    try {
+      return await callModel(entry, provider, apiKey, selected, systemPrompt);
+    } catch (error) {
+      if (override || !unavailableModel(error) || i === candidates.length - 1) throw error;
+    }
+  }
+}
+
+async function callModel(entry, provider, apiKey, model, systemPrompt) {
+  const user = `Here is my diary entry:\n\n${entry}`;
+  let body;
   if (provider === 'anthropic') {
-    return callAnthropic(entry, apiKey, model, systemPrompt);
+    body = { model, max_tokens: 8192, system: systemPrompt, messages: [{ role: 'user', content: user }] };
+  } else if (provider === 'openai') {
+    body = { model, instructions: systemPrompt, input: user, max_output_tokens: 16384, store: false };
   } else {
-    return callOpenAI(entry, apiKey, model, systemPrompt);
+    body = { model, messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: user }], max_tokens: 16384 };
   }
-}
-
-async function callAnthropic(entry, apiKey, model, systemPrompt) {
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
-      'anthropic-dangerous-direct-browser-access': 'true',
-    },
-    body: JSON.stringify({
-      model: model || 'claude-sonnet-4-20250514',
-      max_tokens: 4096,
-      system: systemPrompt,
-      messages: [
-        {
-          role: 'user',
-          content: `Here is my diary entry:\n\n${entry}`,
-        },
-      ],
-    }),
-  });
-
-  if (!response.ok) {
-    const err = await response.json().catch(() => ({}));
-    throw new Error(err.error?.message || `Anthropic API error: ${response.status}`);
+  const data = await providerRequest(provider, apiKey, 'generate', body);
+  if (data.status === 'incomplete' || data.stop_reason === 'max_tokens' || data.choices?.[0]?.finish_reason === 'length') {
+    throw new Error('The model ran out of space before finishing. Try a shorter entry or another model in Advanced.');
   }
-
-  const data = await response.json();
-  const text = data.content[0].text;
-  return parseTimelines(text);
-}
-
-async function callOpenAI(entry, apiKey, model, systemPrompt) {
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: model || 'gpt-4o',
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: `Here is my diary entry:\n\n${entry}` },
-      ],
-      max_tokens: 4096,
-    }),
-  });
-
-  if (!response.ok) {
-    const err = await response.json().catch(() => ({}));
-    throw new Error(err.error?.message || `OpenAI API error: ${response.status}`);
-  }
-
-  const data = await response.json();
-  const text = data.choices[0].message.content;
+  const text = provider === 'anthropic'
+    ? data.content?.filter(block => block.type === 'text').map(block => block.text).join('')
+    : provider === 'openai'
+      ? data.output?.filter(item => item.type === 'message').flatMap(item => item.content || []).filter(block => block.type === 'output_text').map(block => block.text).join('')
+      : data.choices?.[0]?.message?.content;
+  if (!text) throw new Error('The model returned no timeline text. Try another model in Advanced.');
   return parseTimelines(text);
 }
 

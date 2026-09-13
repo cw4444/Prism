@@ -12,11 +12,13 @@ Inspired by the "Prism" device in Ted Chiang's short story *"Anxiety Is the Dizz
 
 1. **Node.js** — this is what runs the app on your computer. Download it here: https://nodejs.org (click the big green button that says "LTS" and install it like any normal program).
 
-2. **An API key** from either:
+2. **An API key** from one of:
    - **OpenAI** (the ChatGPT people) — sign up at https://platform.openai.com, go to API Keys, and create one. It'll look like `sk-...`
    - **Anthropic** (the Claude people) — sign up at https://console.anthropic.com, go to API Keys, and create one. It'll look like `sk-ant-...`
 
-   These cost a tiny amount per use (a few pence per diary entry). You'll need to add credit to your account.
+   - **xAI (Grok)** - create an API key at https://console.x.ai/.
+
+   These charge per use; cost depends on the selected model and entry length. You'll need to add credit to your account.
    Your key is entered in the app and sent only to Prism's own API routes for that request. Do not put API keys into Vercel env vars for this project, because Vite client variables are bundled into the public site.
 
 ---
@@ -70,7 +72,13 @@ You should see the Prism app with a dark background and a text box.
 
 ### Step 6: Paste your API key
 
-At the top of the page you'll see a settings bar. Choose your provider (Anthropic or OpenAI), then paste your API key into the key field. It'll remember it for next time.
+At the top of the page you'll see a settings bar. Paste your API key into the key field. Prism automatically selects Anthropic, OpenAI, or xAI/Grok for recognised key prefixes. For older or unrecognised formats, choose the provider from the dropdown. It remembers each provider's key separately in this browser. Only save keys on a device you trust.
+
+Leave **Advanced > Custom model override** blank for **Automatic**. Each activation fetches the live model list using your key, then prefers the newest recognised general-purpose model: Sonnet for Anthropic, full-size GPT for OpenAI, or Grok for xAI. Specialised coding, image, audio, search and premium Pro/Heavy models are excluded. Other text models are fallbacks when preferred ones are unavailable. The selected model ID appears in the settings bar.
+
+Providers require an explicit model ID and do not publish a shared "standard model" setting. Automatic is Prism's selection rule, not a provider guarantee. It follows new versions within recognised families without a pinned model ID. If a model is rejected as unavailable, Prism tries the next candidate; invalid keys, billing errors and rate limits are reported directly. New naming conventions may need an update.
+
+To choose a specific model or use a key without model-list permission, enter an exact ID in **Advanced**. A custom override is used as-is; clear it to return to Automatic.
 
 ### Step 7: Write and activate
 
@@ -104,10 +112,16 @@ To start it again later, just repeat Steps 2, 4, and 5. You don't need to instal
 
 **The page is blank** — Make sure you went to `http://localhost:5173` (not localhost:3000). Check your terminal is still running `npm run dev`.
 
-**"API error"** — Double-check your API key is correct and that you have credit on your OpenAI/Anthropic account.
- 
+**"API error"** — Double-check your API key is correct and that you have credit on your selected provider account.
+
 **Deploying on Vercel** — This app uses serverless API routes under `/api/*` to keep provider calls off the browser. Leave API keys out of Vercel environment variables and let users enter their own keys in the app.
 
 ---
 
 Built with [OpenAI Codex](https://openai.com/codex) and [Claude](https://www.anthropic.com/claude), plus React + Vite. Have fun ruining your Saturday with the multiverse.
+
+## Development checks
+
+Run `npm test`, `npm run lint`, and `npm run build`. Tests use mocked provider responses and do not spend API credit. `npm run dev` and `npm run preview` include the same provider relay used by Vercel. A plain static-file host cannot run `/api/provider`; use Vercel or a Node server with that handler.
+
+Provider API references: [OpenAI models](https://developers.openai.com/api/reference/resources/models), [Anthropic models](https://platform.claude.com/docs/en/api/models/list), and [xAI models](https://docs.x.ai/developers/rest-api-reference/inference/models).
