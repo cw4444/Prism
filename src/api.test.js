@@ -160,3 +160,12 @@ test('invalid, duplicate, incomplete and misdirected pages are rejected', () => 
   assert.throws(() => parseTimelines(JSON.stringify([timelines[1]]), 'A'), /Incomplete/)
   assert.deepEqual(parseTimelines('```json\n' + text + '\n```'), timelines)
 })
+
+test('home art accepts only known scene fields and stays out of diary text', () => {
+  const landscape = { terrain: 'coast', light: 'mist', landmark: 'sailboat' }
+  const rows = timelines.map(t => ({ ...t, landscape: { ...landscape, svg: '<foreignObject/>' } }))
+  assert.deepEqual(parseTimelines(JSON.stringify(rows))[0].landscape, landscape)
+  assert.equal(parseTimelines(JSON.stringify([rows[0]]), 'A')[0].landscape, undefined)
+  rows[0].landscape = { terrain: 'invalid' }
+  assert.deepEqual(parseTimelines(JSON.stringify(rows))[0], timelines[0])
+})

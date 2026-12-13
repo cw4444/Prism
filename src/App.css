@@ -73,3 +73,12 @@ nav button{font-size:12px;padding:7px 5px}
   .welcome .intro p{font-size:13px}
   .connection .bar{gap:0;margin-top:10px}
 }
+
+.story-title{margin:10px 0 22px}
+.story-title h2{margin:0}
+article .story-title .postcard{font-size:14px;color:var(--lav);padding:6px 0}
+dialog{background:#171624;color:inherit;width:min(94vw,940px,118vh);border:1px solid var(--line);border-radius:16px;padding:0}
+dialog::backdrop{background:#050312cf;backdrop-filter:blur(6px)}
+dialog>svg{display:block;width:100%;height:auto}
+dialog>.bar{padding:12px 20px}
+dialog .bar button{font-size:14px;color:var(--lav)}

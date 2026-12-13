@@ -72,10 +72,19 @@ I printed mine too. The woman at the counter offered to take the date stamp off 
 Put him by the kettle this morning. Got toast crumbs in the frame before I’d even done the clips up.`],
 ]
 
+const scenes = [
+  ['coast', 'lighthouse', 'dawn'],
+  ['coast', 'village', 'golden'],
+  ['mountains', 'pines', 'night'],
+  ['coast', 'sailboat', 'day'],
+  ['wetlands', 'acacia', 'dusk'],
+]
+
 export const sample = pairs.map(([place, title, mood, entry, next, later], i) => {
   const timeline_id = 'ABCDE'[i]
+  const [terrain, landmark, light] = scenes[i]
   return [
-    { timeline_id, place, title, mood, entry },
+    { timeline_id, place, title, mood, entry, landscape: { terrain, landmark, light } },
     { timeline_id, place, title: next, mood: 'One month on', entry: later, elapsed: 'One month later' },
   ]
 })

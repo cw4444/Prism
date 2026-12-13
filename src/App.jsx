@@ -1,4 +1,4 @@
-import Sky from './Sky.jsx'
+import { Landscape, Postcard } from './Landscape.jsx'
 import { sample } from './sample.js'
 import { useState } from 'react'
 import { generateTimelines } from './api'
@@ -214,7 +214,7 @@ function App() {
         {sample.map(([world], i) =>
           <button key={world.place} className="world" disabled={busy} onClick={() => open(demo, i)}
             aria-label={`Read the ${world.place} sample diary`} title={`Read the ${world.place} sample diary`}>
-            <Sky index={i}/>
+            <Landscape world={world}/>
             <strong>{world.place}</strong>
           </button>
         )}
@@ -263,7 +263,7 @@ function App() {
         <button className="world" key={i} disabled={busy} aria-pressed={index===i} onClick={()=>{
           setIndex(i);setPage(0);setError('')
         }}>
-          <Sky index={i}/>
+          <Landscape world={world}/>
           <span className="number">0{i+1}</span>
           <strong>{world.place || world.timeline_id}</strong>
         </button>
@@ -277,7 +277,10 @@ function App() {
             <button disabled={busy||page===pages.length-1} aria-label="Next page" onClick={()=>setPage(page+1)}>→</button>
           </div>
         </div>
-        <h2>{current.title || current.branch_point}</h2>
+        <div className="bar story-title">
+          <h2>{current.title || current.branch_point}</h2>
+          <Postcard world={pages[0]}/>
+        </div>
         <div className="prose">{current.entry}</div>
         {current.model && <small>{current.provider} · {current.model}</small>}
         {page<pages.length-1 && <button className="more" disabled={busy} onClick={()=>setPage(page+1)}>Read on · {pages[page+1].elapsed} →</button>}

@@ -8,9 +8,15 @@ Five fictional counterparts keep diaries in worlds that cannot reach each other.
 
 The web app opens on **New reading**. Choose **Sample diaries** or click any of the five landscapes to read an example. Return with **New reading** to pick up your draft.
 
-The sample collection includes five diaries and a second page for each, set a month later. Choose a landscape and select **Read on**. These are prewritten stories. Reading them never calls a provider. The five illustrations identify the diary slots and stay fixed when the locations change.
+The sample collection includes five diaries and a second page for each, set a month later. Choose a landscape and select **Read on**. These are prewritten stories. Reading them never calls a provider. Choose **View landscape** beside a diary title to open its postcard. **Save picture** downloads a scalable SVG illustration.
 
 In the portable edition, double-click **Prism.html** for these ten pages and Markdown export.
+
+## How the postcards work
+
+The initial reading asks for each counterpart’s home location, terrain, landmark and light in the same text request as the diary. Prism draws a stylised scene in the browser. The place, title and diary ID determine the composition. Returning to a life keeps its first home view, even when later pages describe travel.
+
+These are imagined views, with no map lookup or additional image service. For older readings or missing scene details, Prism looks for clues in the place name and first diary entry, then falls back to a village in the hills.
 
 ## Make a reading
 
