@@ -6,6 +6,8 @@ Five fictional counterparts keep diaries in worlds that cannot reach each other.
 
 ## Read without an account
 
+The web app opens on **New reading**. Choose **Sample diaries** or click any of the five landscapes to read an example. Return with **New reading** to pick up your draft.
+
 The sample collection includes five diaries and a second page for each, set a month later. Choose a landscape and select **Read on**. These are prewritten stories. Reading them never calls a provider. The five illustrations identify the diary slots and stay fixed when the locations change.
 
 In the portable edition, double-click **Prism.html** for these ten pages and Markdown export.

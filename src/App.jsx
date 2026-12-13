@@ -75,7 +75,7 @@ function download(record) {
 function App() {
   const [history, setHistory] = useState(() => read(STORAGE_KEY, []))
   const [record, setRecord] = useState(demo)
-  const [view, setView] = useState('read')
+  const [view, setView] = useState(offline ? 'read' : 'write')
   const [index, setIndex] = useState(0)
   const [page, setPage] = useState(0)
   const [entry, setEntry] = useState('')
@@ -105,9 +105,9 @@ function App() {
     setSettingsOpen(false)
   }
 
-  function open(item) {
+  function open(item, worldIndex = 0) {
     setRecord(item)
-    setIndex(0)
+    setIndex(worldIndex)
     setPage(0)
     navigate('read')
   }
@@ -167,25 +167,7 @@ function App() {
     finally { setBusy(false) }
   }
 
-  return <main>
-    <header className="bar">
-      <button className="logo" disabled={busy} onClick={() => open(demo)}>
-        <svg viewBox="0 0 48 42" width="42" aria-hidden="true">
-          <path d="M2 38L22 3L42 38Z" fill="none" stroke="#e7dfff" strokeWidth="2"/>
-          {['#f7b376','#f48fae','#b89af4','#87ddec'].map((c,i)=>
-            <path key={c} d={'M0 23L21 20L48 '+(12+i*6)} fill="none" stroke={c} strokeWidth="1.6"/>)}
-        </svg>PRISM
-      </button>
-      <nav>
-        <button disabled={busy} aria-pressed={view==='read'} onClick={() => navigate('read')}>Diaries</button>
-        {!offline && <button disabled={busy} aria-pressed={view==='archive'} onClick={() => navigate('archive')}>Archive ({history.length})</button>}
-        {!offline && <button disabled={busy} onClick={() => setSettingsOpen(!settingsOpen)} aria-expanded={settingsOpen}>Settings</button>}
-        {!offline && <button disabled={busy} className="primary" onClick={() => navigate('write')}>+ New reading</button>}
-        {offline && <button onClick={() => download(demo)}>Export Markdown ↓</button>}
-      </nav>
-    </header>
-
-    {!offline && (settingsOpen || view==='write') && <section className="panel">
+  const settings = <>
       <div className="grid">
         <label>Provider<select disabled={busy} value={provider} onChange={e => setProvider(e.target.value)}>
           {Object.entries(PROVIDERS).map(([v,c]) => <option key={v} value={v}>{c.label}</option>)}
@@ -201,14 +183,49 @@ function App() {
       </div>
       <div className="bar"><small>Automatic chooses a supported model on your selected provider. Provider charges apply.</small>
         <button disabled={busy} onClick={clearSavedKeys}>Clear keys & old settings</button></div>
+  </>
+
+  return <main>
+    <header className="bar">
+      <button className="logo" disabled={busy} onClick={() => offline ? open(demo) : navigate('write')}>
+        <svg viewBox="0 0 48 42" width="42" aria-hidden="true">
+          <path d="M2 38L22 3L42 38Z" fill="none" stroke="#e7dfff" strokeWidth="2"/>
+          {['#f7b376','#f48fae','#b89af4','#87ddec'].map((c,i)=>
+            <path key={c} d={'M0 23L21 20L48 '+(12+i*6)} fill="none" stroke={c} strokeWidth="1.6"/>)}
+        </svg>PRISM
+      </button>
+      <nav>
+        {!isDemo && <button disabled={busy} aria-pressed={view==='read'} onClick={() => navigate('read')}>Current reading</button>}
+        <button disabled={busy} aria-pressed={view==='read' && isDemo} onClick={() => open(demo)}>Sample diaries</button>
+        {!offline && <button disabled={busy} aria-pressed={view==='archive'} onClick={() => navigate('archive')}>Archive ({history.length})</button>}
+        {!offline && view!=='write' && <button disabled={busy} onClick={() => setSettingsOpen(!settingsOpen)} aria-expanded={settingsOpen}>Settings</button>}
+        {!offline && <button disabled={busy} className="primary" aria-current={view==='write' ? 'page' : undefined} onClick={() => navigate('write')}>+ New reading</button>}
+        {offline && <button onClick={() => download(demo)}>Export Markdown ↓</button>}
+      </nav>
+    </header>
+
+    {view==='write' && <section className="welcome">
+      <div className="intro">
+        <div className="kicker">New reading</div>
+        <h1>Elsewhere, <i>today.</i></h1>
+        <p>Five lives with their own histories. What might you recognise in each of them?</p>
+      </div>
+      <div className="worlds" role="group" aria-label="Sample diaries">
+        {sample.map(([world], i) =>
+          <button key={world.place} className="world" disabled={busy} onClick={() => open(demo, i)}
+            aria-label={`Read the ${world.place} sample diary`} title={`Read the ${world.place} sample diary`}>
+            <Sky index={i}/>
+            <strong>{world.place}</strong>
+          </button>
+        )}
+      </div>
     </section>}
+    {!offline && settingsOpen && <section className="panel">{settings}</section>}
     {warning && <p role="alert">{warning}</p>}
     {error && <p role="alert">{error}</p>}
     {busy && <p role="status">Writing with {used || config.label}…</p>}
 
-    {view==='write' && <section className="compose">
-      <h1>Somewhere, <i>you.</i></h1>
-      <p>Five lives with their own histories. What might you recognise in each of them?</p>
+    {view==='write' && <section className="compose reading-form">
       <label>Your diary · kept here<textarea disabled={busy} value={entry} rows="5" placeholder="What happened here today? Optional. This stays in your browser." onChange={e=>setEntry(e.target.value)}/></label>
       <label>Family resemblance · shared with the model<input disabled={busy} maxLength="400" value={traits} onChange={e=>setTraits(e.target.value)}
         placeholder="Optional. Dry humour, fiercely curious, always notices who’s been left out…"/></label>
@@ -217,6 +234,7 @@ function App() {
           <option value="">None</option><option value="random">Roll the dice</option>
           {values.map(v=><option key={v.value} value={v.value}>{v.label}</option>)}
         </select></label>)}</div>
+      <div className="connection">{settings}</div>
       <p className="fine">Prism sends the date, dispositions and creative settings via its relay to {config.label}. The archive in this browser includes your diary in plain text.</p>
       <button className="primary" disabled={busy || !key.trim()} onClick={()=>generate(false)}>Open five worlds →</button>
     </section>}

@@ -1,7 +1,7 @@
 .bar,nav,.logo{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .bar{justify-content:space-between}
 header{padding:21px 0;border-bottom:1px solid var(--line)}
-nav button,.logo,article button,.panel button{background:none;border-color:transparent}
+nav button,.logo,article button,.panel button,.connection button{background:none;border-color:transparent}
 .logo{font:600 19px 'Segoe UI',sans-serif;letter-spacing:5px;padding:0}
 nav button{color:var(--dim)}
 nav [aria-pressed=true]{background:#242338;color:white}
@@ -55,4 +55,21 @@ article{margin-top:22px;padding:16px}
 .grid{grid-template-columns:1fr}header{padding:14px 0}.logo{font-size:15px}
 nav button{font-size:12px;padding:7px 5px}
 .compose,.panel{padding:14px}article .bar{gap:4px}
+}
+
+.welcome .intro{margin:24px auto}
+.welcome h1{font-size:clamp(42px,4.4vw,62px);margin:5px 0 8px}
+.welcome .world{min-height:0;aspect-ratio:1.68}
+.welcome .world strong{font-size:clamp(16px,1.6vw,22px)}
+.reading-form{max-width:none;margin-top:22px;gap:16px}
+.reading-form textarea{min-height:96px;height:108px}
+.connection{border-top:1px solid var(--line);padding-top:16px}
+.connection button{font-size:13px;padding:6px 0;color:var(--lav)}
+@media(max-width:660px){
+  .welcome .world{aspect-ratio:1.2}
+  .welcome .world:nth-child(n+4){aspect-ratio:2}
+  .welcome .world strong{font-size:13px}
+  .welcome .intro{margin:18px auto}
+  .welcome .intro p{font-size:13px}
+  .connection .bar{gap:0;margin-top:10px}
 }
