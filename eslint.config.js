@@ -5,6 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
+  { files: ['*.mjs'], languageOptions: { globals: globals.node } },
   globalIgnores(['dist', 'Prism_OG']),
   {
     files: ['**/*.{js,jsx}'],
