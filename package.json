@@ -7,6 +7,7 @@
     "test": "node --test",
     "dev": "vite",
     "build": "vite build",
+    "portable": "npm run build && node package-local.mjs",
     "lint": "eslint .",
     "preview": "vite preview"
   },

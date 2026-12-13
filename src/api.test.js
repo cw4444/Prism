@@ -1,12 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { generateTimelines } from './api.js'
+import { generateTimelines, parseTimelines } from './api.js'
 import { rankModels, detectProvider } from './providers.js'
 import handler from '../api/provider.js'
 
 const models = (...ids) => ({ data: ids.map(id => ({ id })) })
-const timelines = [{ timeline_id: 'T-001A', entry: 'A different day.', mood: 'quiet', divergence: 0.3 }]
+const timelines = [...'ABCDE'].map(id => ({
+  timeline_id: id, title: 'Title '+id, place: 'Place '+id, entry: 'Page '+id, mood: 'quiet',
+}))
 const text = JSON.stringify(timelines)
+const reading = { date: '2026-12-13', traits: 'wry', entry: 'PRIVATE' }
 test('recognises provider key prefixes and leaves ambiguous keys alone', () => {
   assert.equal(detectProvider(' sk-ant-example '), 'anthropic')
   assert.equal(detectProvider('xai-example'), 'xai')
@@ -42,10 +45,14 @@ test('ranks future versions numerically and excludes specialist models', () => {
 for (const [provider, model] of [['anthropic', 'claude-sonnet-10'], ['openai', 'gpt-10'], ['xai', 'grok-10']]) {
   test(`${provider}: discovers model and parses generation`, async t => {
     const calls = mockRequests(t, [models(model), outputs[provider]])
-    assert.deepEqual(await generateTimelines('Diary', { provider, apiKey: ' test-key ' }), timelines)
+    assert.deepEqual(await generateTimelines(reading, { provider, apiKey: ' test-key ' }), timelines)
     assert.equal(calls[0].action, 'models')
     assert.equal(calls[1].body.model, model)
     assert.equal(calls[1].provider, provider)
+    const sent = JSON.stringify(calls[1].body)
+    assert.doesNotMatch(sent, /PRIVATE/)
+    assert.match(sent, /causally isolated/)
+    assert.match(sent, /wry/)
     assert.equal(calls[1].apiKey, 'test-key')
     assert.ok(calls.every(c => c.url === '/api/provider'))
     if (provider === 'openai') {
@@ -57,14 +64,14 @@ for (const [provider, model] of [['anthropic', 'claude-sonnet-10'], ['openai', '
 
 test('custom override bypasses discovery', async t => {
   const calls = mockRequests(t, [outputs.xai])
-  await generateTimelines('Diary', { provider: 'xai', apiKey: 'test', model: ' custom-model ' })
+  await generateTimelines(reading, { provider: 'xai', apiKey: 'test', model: ' custom-model ' })
   assert.equal(calls.length, 1)
   assert.equal(calls[0].body.model, 'custom-model')
 })
 
 test('Anthropic model listing follows pagination', async t => {
   const calls = mockRequests(t, [{ ...models('claude-haiku-10'), has_more: true, last_id: 'cursor' }, models('claude-sonnet-10'), outputs.anthropic])
-  await generateTimelines('Diary', { provider: 'anthropic', apiKey: 'test' })
+  await generateTimelines(reading, { provider: 'anthropic', apiKey: 'test' })
   assert.equal(calls[1].after, 'cursor')
   assert.equal(calls[2].body.model, 'claude-sonnet-10')
 })
@@ -72,24 +79,24 @@ test('Anthropic model listing follows pagination', async t => {
 test('retired automatic model falls back, but explicit overrides do not', async t => {
   const unavailable = { status: 404, data: { error: { code: 'model_not_found', message: 'Model retired' } } }
   const calls = mockRequests(t, [models('gpt-10', 'gpt-9'), unavailable, outputs.openai, unavailable])
-  await generateTimelines('Diary', { provider: 'openai', apiKey: 'test' })
+  await generateTimelines(reading, { provider: 'openai', apiKey: 'test' })
   assert.equal(calls[2].body.model, 'gpt-9')
-  await assert.rejects(generateTimelines('Diary', { provider: 'openai', apiKey: 'test', model: 'gpt-10' }), /retired/)
+  await assert.rejects(generateTimelines(reading, { provider: 'openai', apiKey: 'test', model: 'gpt-10' }), /retired/)
   assert.equal(calls.length, 4)
 })
 
 for (const status of [401, 429, 500]) {
   test(`does not retry ${status} errors`, async t => {
     const calls = mockRequests(t, [models('gpt-10', 'gpt-9'), { status, data: { error: { message: 'Provider refused request' } } }])
-    await assert.rejects(generateTimelines('Diary', { provider: 'openai', apiKey: 'test' }), /refused/)
+    await assert.rejects(generateTimelines(reading, { provider: 'openai', apiKey: 'test' }), /refused/)
     assert.equal(calls.length, 2)
   })
 }
 
 test('empty model lists and truncated output give actionable errors', async t => {
   mockRequests(t, [models(), { status: 200, data: { status: 'incomplete' } }])
-  await assert.rejects(generateTimelines('Diary', { provider: 'openai', apiKey: 'test' }), /Advanced/)
-  await assert.rejects(generateTimelines('Diary', { provider: 'openai', apiKey: 'test', model: 'custom' }), /shorter entry/)
+  await assert.rejects(generateTimelines(reading, { provider: 'openai', apiKey: 'test' }), /override/)
+  await assert.rejects(generateTimelines(reading, { provider: 'openai', apiKey: 'test', model: 'custom' }), /another model/)
 })
 
 async function relay(input, method = 'POST') {
@@ -127,4 +134,29 @@ test('relay rejects invalid providers and methods before contacting upstream', a
   assert.equal((await relay({ provider: 'https://evil.example', apiKey: 'test', action: 'models' })).status, 400)
   assert.equal((await relay({ provider: 'constructor', apiKey: 'test', action: 'models' })).status, 400)
   assert.equal((await relay({}, 'GET')).status, 405)
+})
+
+test('only the chosen life travels with a revisit request', async t => {
+  const again = [{ ...timelines[2], entry: 'A later day.' }]
+  const calls = mockRequests(t, [{ content: [{ type: 'text', text: JSON.stringify(again) }] }])
+  const result = await generateTimelines({
+    pages: [{ ...timelines[2], model: 'OLD', hidden: 'PRIVATE' }],
+    entry: 'PRIVATE', worlds: timelines, interval: 'One year later',
+  }, { provider: 'anthropic', model: 'test', apiKey: 'test', distortion: 'time_shift' })
+  assert.deepEqual(result, again)
+  const body = calls[0].body
+  assert.match(body.system, /Time Shift/)
+  assert.deepEqual(JSON.parse(body.messages[0].content), {
+    pages: [timelines[2]], interval: 'One year later',
+  })
+})
+
+test('invalid, duplicate, incomplete and misdirected pages are rejected', () => {
+  for (const rows of [[], timelines.slice(1), [...timelines, timelines[0]],
+    timelines.map(t => ({ ...t, entry: 'same' })),
+    timelines.map(t => ({ ...t, title: null }))]) {
+    assert.throws(() => parseTimelines(JSON.stringify(rows)), /Incomplete/)
+  }
+  assert.throws(() => parseTimelines(JSON.stringify([timelines[1]]), 'A'), /Incomplete/)
+  assert.deepEqual(parseTimelines('```json\n' + text + '\n```'), timelines)
 })
